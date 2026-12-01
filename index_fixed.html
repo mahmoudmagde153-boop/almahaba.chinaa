@@ -1,0 +1,732 @@
+﻿<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام إدارة شركة المحبة لقطع غيار الصيني</title>
+    <!-- المكتبات الخارجية -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <!-- ملفات النظام -->
+    <link href="css/style.css" rel="stylesheet">
+</head>
+<body>
+    <div id="app" class="min-h-screen flex flex-col">
+        <header class="bg-blue-800 text-white p-4 shadow-md no-print">
+            <div class="container mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+                <h1 class="text-2xl font-bold"><i class="fas fa-car-side mr-2"></i> نظام شركة المحبة لقطع الغيار</h1>
+                <div class="flex flex-wrap gap-2 justify-center">
+                    <button @click="currentTab = 'dashboard'" :class="['tab-btn text-sm md:text-base', currentTab === 'dashboard' ? 'active' : '']">لوحة القيادة</button>
+                    <button @click="currentTab = 'inventory'" :class="['tab-btn text-sm md:text-base', currentTab === 'inventory' ? 'active' : '']">المخزن</button>
+                    <button @click="currentTab = 'customers'" :class="['tab-btn text-sm md:text-base', currentTab === 'customers' || currentTab === 'customer_statement' ? 'active' : '']">العملاء وكشف الحساب</button>
+                    <button @click="currentTab = 'invoices'" :class="['tab-btn text-sm md:text-base', currentTab === 'invoices' || currentTab === 'new_invoice' || currentTab === 'print_invoice' ? 'active' : '']">المبيعات والفواتير</button>
+                    <button @click="currentTab = 'returns'" :class="['tab-btn text-sm md:text-base', currentTab === 'returns' || currentTab === 'new_return' ? 'active' : '']">المرتجعات</button>
+                    <button @click="currentTab = 'cash_flow'" :class="['tab-btn text-sm md:text-base', currentTab === 'cash_flow' ? 'active' : '']">الخزينة والتقارير</button>
+                </div>
+            </div>
+        </header>
+
+        <main class="flex-grow container mx-auto p-4 mt-4">
+            <div v-if="currentTab === 'dashboard'" class="space-y-6">
+                <h2 class="text-2xl font-bold text-gray-800 mb-4">نظرة عامة (معادلة الاستثمار)</h2>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="bg-white p-6 rounded-lg shadow-md border-r-4 border-blue-500">
+                        <h3 class="text-lg text-gray-500">إجمالي عدد القطع في المخزن</h3>
+                        <p class="text-3xl font-bold text-gray-800 mt-2">{{ totalItemsQuantity.toLocaleString() }} قطعة</p>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow-md border-r-4 border-green-500">
+                        <h3 class="text-lg text-gray-500">إجمالي تكلفة البضاعة (رأس المال)</h3>
+                        <p class="text-3xl font-bold text-gray-800 mt-2">{{ totalCostValue.toLocaleString() }} ج.م</p>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow-md border-r-4 border-purple-500">
+                        <h3 class="text-lg text-gray-500">إجمالي قيمة البيع المتوقعة</h3>
+                        <p class="text-3xl font-bold text-gray-800 mt-2">{{ totalSellValue.toLocaleString() }} ج.م</p>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow-md border-r-4 border-yellow-500">
+                        <h3 class="text-lg text-gray-500">الربح المتوقع للمخزن</h3>
+                        <p class="text-3xl font-bold text-gray-800 mt-2">{{ (totalSellValue - totalCostValue).toLocaleString() }} ج.م</p>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow-md border-r-4 border-red-500">
+                        <h3 class="text-lg text-gray-500">إجمالي مستحقات العملاء (الديون)</h3>
+                        <p class="text-3xl font-bold text-gray-800 mt-2">{{ totalCustomerDebts.toLocaleString() }} ج.م</p>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow-md border-r-4 border-indigo-500">
+                        <h3 class="text-lg text-gray-500">إجمالي المدفوعات المستلمة</h3>
+                        <p class="text-3xl font-bold text-gray-800 mt-2">{{ totalPaymentsReceived.toLocaleString() }} ج.م</p>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow-md border-r-4 border-emerald-500">
+                        <h3 class="text-lg text-gray-500">صافي الأرباح المحققة (من الفواتير)</h3>
+                        <p class="text-3xl font-bold text-emerald-600 mt-2">{{ totalRealizedProfit.toLocaleString() }} ج.م</p>
+                    </div>
+                </div>
+
+                <div class="bg-gray-800 p-6 rounded-lg shadow-md text-white mt-6">
+                    <h3 class="text-xl font-bold mb-4 border-b border-gray-600 pb-2"><i class="fas fa-wallet"></i> الخزينة والسيولة النقدية (الكاش فلو)</h3>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4 text-center">
+                        <div class="bg-gray-700 p-4 rounded"><p class="text-sm text-gray-300 mb-1">كاش نقدي</p><p class="text-2xl font-bold text-green-400">{{ totalCash.toLocaleString() }}</p></div>
+                        <div class="bg-gray-700 p-4 rounded"><p class="text-sm text-gray-300 mb-1">فيزا</p><p class="text-2xl font-bold text-blue-400">{{ totalVisa.toLocaleString() }}</p></div>
+                        <div class="bg-gray-700 p-4 rounded"><p class="text-sm text-gray-300 mb-1">انستا باي</p><p class="text-2xl font-bold text-purple-400">{{ totalInstaPay.toLocaleString() }}</p></div>
+                        <div class="bg-gray-700 p-4 rounded"><p class="text-sm text-gray-300 mb-1">فودافون كاش</p><p class="text-2xl font-bold text-red-400">{{ totalVCash.toLocaleString() }}</p></div>
+                    </div>
+                    <div class="flex flex-col md:flex-row justify-between bg-gray-900 p-4 rounded">
+                        <div><span class="text-gray-400">إجمالي السيولة المتوفرة معي:</span> <span class="text-2xl font-bold text-white ml-2">{{ totalPaymentsReceived.toLocaleString() }} ج.م</span></div>
+                        <div class="mt-2 md:mt-0"><span class="text-gray-400">إجمالي الديون بالخارج (ليّا برّا):</span> <span class="text-2xl font-bold text-red-400 ml-2">{{ totalCustomerDebts.toLocaleString() }} ج.م</span></div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
+                    <div class="bg-white p-6 rounded-lg shadow-md">
+                        <h3 class="text-xl font-bold mb-4">الأصناف الأكثر مبيعاً (مطلوبة)</h3>
+                        <ul class="divide-y divide-gray-200">
+                            <li v-for="item in topSellingItems" :key="item.id" class="py-2 flex justify-between">
+                                <span>{{ item.name }} <span class="text-gray-500 text-sm">({{ item.car_model }})</span></span>
+                                <span class="font-bold text-green-600">{{ item.sold_qty }} مباع</span>
+                            </li>
+                            <li v-if="topSellingItems.length === 0" class="text-gray-500">لا توجد مبيعات بعد.</li>
+                        </ul>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow-md">
+                        <h3 class="text-xl font-bold mb-4">نواقص المخزن (تحتاج شراء)</h3>
+                        <ul class="divide-y divide-gray-200">
+                            <li v-for="item in lowStockItems" :key="item.id" class="py-2 flex justify-between">
+                                <span>{{ item.name }} <span class="text-gray-500 text-sm">({{ item.car_model }})</span></span>
+                                <span class="font-bold text-red-600">المتبقي: {{ item.quantity }}</span>
+                            </li>
+                            <li v-if="lowStockItems.length === 0" class="text-gray-500">المخزون متوفر.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <div v-if="currentTab === 'inventory' || currentTab === 'inventory_report' || currentTab === 'price_list_report'" class="space-y-6">
+                <div v-if="currentTab === 'inventory'" class="flex justify-between items-center bg-white p-4 rounded-lg shadow-md">
+                    <h2 class="text-2xl font-bold text-gray-800">المخزون والبضاعة</h2>
+                    <div>
+                        <button @click="currentTab = 'price_list_report'" class="bg-teal-600 text-white px-4 py-2 rounded font-bold hover:bg-teal-700 cursor-pointer ml-2 shadow"><i class="fas fa-list"></i> كشف أسعار للعملاء</button>
+                        <button @click="currentTab = 'inventory_report'" class="bg-indigo-600 text-white px-4 py-2 rounded font-bold hover:bg-indigo-700 cursor-pointer ml-2 shadow"><i class="fas fa-print"></i> جرد المخزن</button>
+                        <input type="file" @change="importExcel" accept=".xlsx, .xls" class="hidden" id="excelUpload">
+                        <label for="excelUpload" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 cursor-pointer mr-2 shadow"><i class="fas fa-file-excel mr-1"></i> استيراد من إكسيل</label>
+                        <button @click="showAddItemModal = true" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 shadow"><i class="fas fa-plus mr-1"></i> إضافة صنف</button>
+                    </div>
+                </div>
+                <div v-if="currentTab === 'inventory'" class="bg-white p-4 rounded-lg shadow-md overflow-x-auto">
+                    <input type="text" v-model="searchQuery" placeholder="بحث باسم القطعة أو نوع العربية..." class="w-full p-2 border rounded mb-4 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <table class="w-full text-right border-collapse">
+                        <thead>
+                            <tr class="bg-gray-100">
+                                <th class="p-3 border-b">اسم القطعة</th>
+                                <th class="p-3 border-b">نوع العربية</th>
+                                <th class="p-3 border-b">سعر التكلفة</th>
+                                <th class="p-3 border-b">سعر البيع</th>
+                                <th class="p-3 border-b">الكمية المتاحة</th>
+                                <th class="p-3 border-b">إجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="item in filteredInventory" :key="item.id" class="hover:bg-gray-50">
+                                <td class="p-3 border-b font-bold">{{ item.name }}</td>
+                                <td class="p-3 border-b text-blue-600 font-semibold">{{ item.car_model || '---' }}</td>
+                                <td class="p-3 border-b">{{ item.cost_price }} ج.م</td>
+                                <td class="p-3 border-b">{{ item.sell_price }} ج.م</td>
+                                <td class="p-3 border-b" :class="item.quantity <= 0 ? 'text-red-600 font-bold' : ''">{{ item.quantity }}</td>
+                                <td class="p-3 border-b">
+                                    <button @click="editItem(item)" class="text-blue-500 hover:text-blue-700 ml-3" title="تعديل"><i class="fas fa-edit"></i></button>
+                                    <button @click="deleteItem(item.id)" class="text-red-500 hover:text-red-700" title="مسح"><i class="fas fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div v-if="currentTab === 'customers' || currentTab === 'customers_report'" class="space-y-6">
+                <div v-if="currentTab === 'customers'" class="flex justify-between items-center bg-white p-4 rounded-lg shadow-md">
+                    <h2 class="text-2xl font-bold text-gray-800">العملاء وحساباتهم</h2>
+                    <div class="flex gap-2">
+                        <button @click="currentTab = 'customers_report'" class="bg-indigo-600 text-white px-4 py-2 rounded font-bold hover:bg-indigo-700 shadow"><i class="fas fa-file-alt"></i> تقرير ديون ومدفوعات العملاء</button>
+                        <button @click="showAddCustomerModal = true" class="bg-blue-600 text-white px-4 py-2 rounded font-bold hover:bg-blue-700 shadow"><i class="fas fa-user-plus mr-1"></i> إضافة عميل</button>
+                    </div>
+                </div>
+                <div v-if="currentTab === 'customers'" class="bg-white p-4 rounded-lg shadow-md">
+                    <table class="w-full text-right border-collapse">
+                        <thead>
+                            <tr class="bg-gray-100">
+                                <th class="p-3 border-b">اسم العميل</th>
+                                <th class="p-3 border-b">الرصيد المتبقي (عليه)</th>
+                                <th class="p-3 border-b">إجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="cust in customers" :key="cust.id" class="hover:bg-gray-50">
+                                <td class="p-3 border-b font-bold text-lg">{{ cust.name }}</td>
+                                <td class="p-3 border-b font-bold text-xl" :class="cust.balance > 0 ? 'text-red-600' : 'text-green-600'">{{ cust.balance.toLocaleString() }} ج.م</td>
+                                <td class="p-3 border-b">
+                                    <button @click="openPaymentModal(cust)" class="bg-green-500 text-white px-4 py-2 rounded font-bold hover:bg-green-600 shadow ml-2"><i class="fas fa-money-bill-wave"></i> تسديد نقدية</button>
+                                    <button @click="viewCustomerStatement(cust)" class="bg-indigo-600 text-white px-4 py-2 rounded font-bold hover:bg-indigo-700 shadow"><i class="fas fa-file-invoice-dollar"></i> كشف حساب</button>
+                                    <button @click="deleteCustomer(cust.id)" class="bg-red-600 text-white px-4 py-2 rounded font-bold hover:bg-red-700 shadow mr-2" title="مسح العميل"><i class="fas fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div v-if="currentTab === 'customers_report'" class="space-y-4 max-w-5xl mx-auto">
+                <div class="no-print flex justify-between bg-white p-4 rounded shadow">
+                    <button @click="currentTab = 'customers'" class="bg-gray-500 text-white px-6 py-2 rounded font-bold hover:bg-gray-600 shadow"><i class="fas fa-arrow-right"></i> رجوع للعملاء</button>
+                    <div class="flex gap-2">
+                        <button @click="window.print()" class="bg-indigo-600 text-white px-6 py-2 rounded font-bold hover:bg-indigo-700 shadow"><i class="fas fa-print"></i> طباعة التقرير</button>
+                        <button @click="downloadCustomersReportPDF" class="bg-red-600 text-white px-6 py-2 rounded font-bold hover:bg-red-700 shadow"><i class="fas fa-file-pdf"></i> تحميل PDF</button>
+                    </div>
+                </div>
+                
+                <div id="customers-report-content" class="bg-white p-6 rounded shadow-lg border border-gray-200">
+                    <div class="text-center border-b-2 border-indigo-900 pb-4 mb-4">
+                        <h1 class="text-2xl font-extrabold text-indigo-900 mb-2">تقرير مجمع بأرصدة ومدفوعات العملاء</h1>
+                        <p class="text-gray-500 font-bold">تاريخ الإصدار: {{ new Date().toLocaleDateString('ar-EG') }}</p>
+                    </div>
+                    
+                    <table class="w-full text-right border-collapse text-sm">
+                        <thead>
+                            <tr class="bg-indigo-900 text-white">
+                                <th class="p-2 border border-indigo-900">م</th>
+                                <th class="p-2 border border-indigo-900">اسم العميل</th>
+                                <th class="p-2 border border-indigo-900">إجمالي المسحوبات (الفواتير)</th>
+                                <th class="p-2 border border-indigo-900">إجمالي ما تم سداده</th>
+                                <th class="p-2 border border-indigo-900">الرصيد الحالي (المتبقي عليه)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="(cust, i) in customers" :key="cust.id" class="border-b border-gray-300 hover:bg-gray-50">
+                                <td class="p-2 border-l border-r text-center">{{ i + 1 }}</td>
+                                <td class="p-2 border-l font-bold text-lg">{{ cust.name }}</td>
+                                <td class="p-2 border-l text-center font-bold">{{ getCustomerTotalPurchases(cust.id).toLocaleString() }}</td>
+                                <td class="p-2 border-l text-center font-bold text-green-600">{{ getCustomerTotalPaid(cust.id).toLocaleString() }}</td>
+                                <td class="p-2 border-l text-center font-extrabold text-xl" :class="cust.balance > 0 ? 'text-red-700' : 'text-green-700'">{{ cust.balance.toLocaleString() }}</td>
+                            </tr>
+                        </tbody>
+                        <tfoot>
+                            <tr class="bg-gray-100">
+                                <th colspan="4" class="p-3 border text-left font-bold text-lg">إجمالي الديون المستحقة بالخارج:</th>
+                                <th class="p-3 border font-extrabold text-2xl text-center text-red-700">{{ totalCustomerDebts.toLocaleString() }} ج.م</th>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+
+            <div v-if="currentTab === 'invoices'" class="space-y-6 no-print">
+                <div class="flex justify-between items-center bg-white p-4 rounded-lg shadow-md">
+                    <h2 class="text-2xl font-bold text-gray-800">الفواتير والمبيعات</h2>
+                    <div class="flex gap-2">
+                        <input type="file" @change="importDistributionsExcel" accept=".xlsx, .xls" class="hidden" id="distExcelUpload">
+                        <label for="distExcelUpload" class="bg-green-600 text-white px-4 py-2 rounded font-bold hover:bg-green-700 cursor-pointer shadow"><i class="fas fa-file-excel mr-1"></i> رفع شيت التوزيع النهائي</label>
+                        <button @click="currentTab = 'new_invoice'" class="bg-indigo-600 text-white px-4 py-2 rounded font-bold hover:bg-indigo-700 shadow"><i class="fas fa-file-invoice mr-1"></i> إنشاء فاتورة جديدة</button>
+                    </div>
+                </div>
+                <div class="bg-white p-4 rounded-lg shadow-md">
+                    <table class="w-full text-right border-collapse">
+                        <thead>
+                            <tr class="bg-gray-100"><th class="p-3 border-b">رقم الفاتورة</th><th class="p-3 border-b">التاريخ</th><th class="p-3 border-b">العميل</th><th class="p-3 border-b">الإجمالي</th><th class="p-3 border-b text-emerald-600">الربح (للمدير)</th><th class="p-3 border-b">إجراءات</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="inv in invoices" :key="inv.id" class="hover:bg-gray-50">
+                                <td class="p-3 border-b font-bold text-gray-700">#{{ inv.id }}</td>
+                                <td class="p-3 border-b">{{ new Date(inv.date).toLocaleDateString('ar-EG') }}</td>
+                                <td class="p-3 border-b">{{ getCustomerName(inv.customer_id) }}</td>
+                                <td class="p-3 border-b font-bold text-blue-600 text-lg">{{ inv.total.toLocaleString() }} ج.م</td>
+                                <td class="p-3 border-b font-bold text-emerald-600 text-lg">{{ getInvoiceProfit(inv).toLocaleString() }} ج.م</td>
+                                <td class="p-3 border-b">
+                                    <button @click="viewInvoice(inv)" class="text-white bg-blue-500 px-3 py-1 rounded hover:bg-blue-600 text-sm shadow"><i class="fas fa-eye"></i> ???</button>
+                                    <button @click="editInvoice(inv)" class="text-white bg-yellow-500 px-3 py-1 rounded hover:bg-yellow-600 text-sm shadow mr-2"><i class="fas fa-edit"></i> ?????</button>
+                                    <button @click="deleteInvoice(inv.id)" class="text-white bg-red-500 px-3 py-1 rounded hover:bg-red-600 text-sm shadow mr-2"><i class="fas fa-trash"></i> مسح</button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div v-if="currentTab === 'new_invoice'" class="space-y-6 no-print">
+                <div class="bg-white p-6 rounded-lg shadow-md border-t-4 border-indigo-500">
+                    <h2 class="text-2xl font-bold mb-4 border-b pb-2 text-indigo-700"><i class="fas fa-file-invoice"></i> إنشاء فاتورة جديدة</h2>
+                    <div class="mb-4">
+                        <label class="block text-gray-700 font-bold mb-2">1. اختر العميل:</label>
+                        <select v-model="newInvoice.customer_id" class="w-full p-2 border rounded focus:outline-none focus:ring-2 focus:ring-indigo-500 text-lg">
+                            <option value="">-- اضغط لاختيار العميل --</option>
+                            <option v-for="cust in customers" :value="cust.id">{{ cust.name }}</option>
+                        </select>
+                    </div>
+                    <div class="mb-4 border p-4 rounded bg-indigo-50 relative">
+                        <h3 class="font-bold mb-2 text-indigo-800">2. إضافة قطعة للفاتورة (اكتب الصنف أو نوع العربية هنا واضغط عليه)</h3>
+                        <div class="flex flex-col md:flex-row gap-2 relative">
+                            <div class="flex-grow relative">
+                                <input type="text" v-model="invoiceSearchQuery" @focus="showInvoiceDropdown = true" @blur="setTimeout(() => showInvoiceDropdown = false, 200)" placeholder="اكتب للبحث (مثال: اكصدام، تيجو)... واضغط على الصنف مباشرة" class="w-full p-3 border rounded font-bold text-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                
+                                <div v-if="showInvoiceDropdown && invoiceSearchQuery" class="absolute z-50 w-full bg-white border border-gray-300 rounded-b shadow-2xl max-h-64 overflow-y-auto top-full left-0 mt-1">
+                                    <div v-for="item in filteredInvoiceItems" :key="item.id" @mousedown.prevent="addSpecificItemToInvoice(item)" class="p-3 border-b hover:bg-indigo-100 cursor-pointer flex justify-between items-center transition-colors">
+                                        <div>
+                                            <span class="font-bold text-lg text-gray-800">{{ item.name }}</span>
+                                            <span class="text-sm font-bold text-indigo-600 ml-2">[{{ item.car_model || 'عام' }}]</span>
+                                        </div>
+                                        <div class="text-left">
+                                            <div class="font-extrabold text-blue-700">{{ item.sell_price }} ج.م</div>
+                                            <div class="text-xs font-bold" :class="item.quantity <= 2 ? 'text-red-500' : 'text-green-600'">متاح: {{ item.quantity }}</div>
+                                        </div>
+                                    </div>
+                                    <div v-if="filteredInvoiceItems.length === 0" class="p-4 font-bold text-gray-500 text-center">لا يوجد أصناف مطابقة لهذا البحث</div>
+                                </div>
+                            </div>
+                            <input type="number" v-model.number="selectedItemQty" min="1" placeholder="الكمية" class="w-24 p-3 border rounded font-bold text-center shadow-sm">
+                        </div>
+                    </div>
+                    <table class="w-full text-right border-collapse mb-4 bg-white shadow-sm rounded overflow-hidden">
+                        <thead>
+                            <tr class="bg-gray-800 text-white"><th class="p-3">القطعة</th><th class="p-3">نوع العربية</th><th class="p-3">الكمية</th><th class="p-3">سعر الوحدة</th><th class="p-3">الإجمالي</th><th class="p-3"></th></tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="(line, index) in newInvoice.items" :key="index" class="border-b">
+                                <td class="p-3 font-bold">{{ getItemName(line.item_id) }}</td>
+                                <td class="p-3 text-blue-600">{{ getItemCarModel(line.item_id) }}</td>
+                                <td class="p-3 font-bold">{{ line.quantity }}</td>
+                                <td class="p-3"><input type="number" v-model.number="line.price" class="w-24 p-1 border rounded text-center" title="يمكنك تعديل السعر"></td>
+                                <td class="p-3 font-bold text-lg">{{ line.quantity * line.price }}</td>
+                                <td class="p-3 text-red-500 cursor-pointer text-center" @click="newInvoice.items.splice(index, 1)"><i class="fas fa-trash fa-lg"></i></td>
+                            </tr>
+                        </tbody>
+                        <tfoot>
+                            <tr class="bg-gray-50 border-b">
+                                <th colspan="4" class="p-3 text-left font-bold text-gray-600">الإجمالي قبل الخصم:</th>
+                                <th class="p-3 font-bold text-lg text-gray-700">{{ newInvoiceSubTotal.toLocaleString() }} ج.م</th><th></th>
+                            </tr>
+                            <tr class="bg-indigo-50 border-b">
+                                <th colspan="3" class="p-3 text-left font-bold text-indigo-900">نسبة الخصم (%):</th>
+                                <th colspan="2" class="p-3">
+                                    <input type="number" v-model.number="newInvoiceDiscount" min="0" max="100" class="w-full p-2 border border-indigo-300 rounded text-center font-bold text-red-600 focus:ring-2 focus:ring-indigo-500" placeholder="مثال: 5">
+                                </th>
+                                <th></th>
+                            </tr>
+                            <tr class="bg-gray-100">
+                                <th colspan="4" class="p-3 text-left text-xl font-bold">الصافي المطلوب:</th>
+                                <th class="p-3 font-extrabold text-2xl text-blue-800">{{ newInvoiceTotal.toLocaleString() }} ج.م</th><th></th>
+                            </tr>
+                            <tr class="bg-yellow-50 border-b">
+                                <th colspan="3" class="p-3 text-left font-bold text-yellow-900">المدفوع الآن (نقداً/فيزا):</th>
+                                <th colspan="2" class="p-3">
+                                    <div class="flex gap-2">
+                                        <input type="number" v-model.number="newInvoicePaid" min="0" class="w-1/2 p-2 border border-yellow-300 rounded text-center font-bold text-green-700 focus:ring-2 focus:ring-yellow-500" placeholder="المبلغ المدفوع (صفر يعني آجل)">
+                                        <select v-model="newInvoicePaymentMethod" class="w-1/2 p-2 border border-yellow-300 rounded text-center font-bold focus:ring-2 focus:ring-yellow-500">
+                                            <option value="كاش">كاش</option>
+                                            <option value="فيزا">فيزا</option>
+                                            <option value="انستا باي">انستا باي</option>
+                                            <option value="فودافون كاش">فودافون كاش</option>
+                                        </select>
+                                    </div>
+                                </th>
+                                <th></th>
+                            </tr>
+                            <tr class="bg-red-50" v-if="newInvoiceTotal - newInvoicePaid > 0">
+                                <th colspan="4" class="p-3 text-left text-lg font-bold text-red-800">المتبقي آجل على العميل:</th>
+                                <th class="p-3 font-extrabold text-xl text-red-600">{{ (newInvoiceTotal - newInvoicePaid).toLocaleString() }} ج.م</th><th></th>
+                            </tr>
+                        </tfoot>
+                    </table>
+                    <div class="flex justify-end gap-3 mt-6">
+                        <button @click="currentTab = 'invoices'" class="px-6 py-3 bg-gray-300 text-gray-800 rounded font-bold hover:bg-gray-400">إلغاء</button>
+                        <button @click="saveInvoice" class="px-6 py-3 bg-green-600 text-white rounded font-bold text-lg hover:bg-green-700 shadow-lg"><i class="fas fa-check-circle"></i> حفظ الفاتورة وترحيل الديون</button>
+                    </div>
+                </div>
+            </div>
+
+            <div v-if="currentTab === 'print_invoice'" class="max-w-4xl mx-auto space-y-4">
+                <div class="no-print flex justify-between bg-white p-4 rounded shadow">
+                    <button @click="currentTab = 'invoices'" class="bg-gray-500 text-white px-6 py-2 rounded font-bold hover:bg-gray-600 shadow"><i class="fas fa-arrow-right"></i> رجوع</button>
+                    <div class="flex gap-2">
+                        <button @click="window.print()" class="bg-blue-600 text-white px-6 py-2 rounded font-bold hover:bg-blue-700 shadow"><i class="fas fa-print"></i> طباعة ورقية</button>
+                        <button @click="downloadPDF" class="bg-red-600 text-white px-6 py-2 rounded font-bold hover:bg-red-700 shadow"><i class="fas fa-file-pdf"></i> تحميل كملف PDF</button>
+                    </div>
+                </div>
+                <div id="invoice-content" class="bg-white p-4 sm:p-6 rounded border border-gray-100 text-sm">
+                    <div class="flex justify-between items-center border-b-2 border-blue-900 pb-3 mb-3">
+                        <div class="text-right flex-grow">
+                            <h1 class="text-2xl font-extrabold text-blue-900 mb-1">شركة المحبة لقطع الغيار</h1>
+                            <p class="text-xs text-gray-700 font-bold">متخصصون في قطع غيار السيارات الصيني (جيلي - شيري)</p>
+                            <p class="text-xs text-gray-500">الجودة والتميز في خدمة عملائنا</p>
+                        </div>
+                        <div class="text-left bg-blue-50 p-2 rounded border border-blue-100 min-w-[150px]">
+                            <h2 class="text-sm font-bold text-blue-800 mb-1">فاتورة مبيعات</h2>
+                            <p class="text-xs text-gray-700">رقم: <span class="font-bold text-black">#{{ activeInvoice?.id }}</span></p>
+                            <p class="text-xs text-gray-600">{{ new Date(activeInvoice?.date).toLocaleDateString('ar-EG') }}</p>
+                        </div>
+                    </div>
+                    <div class="mb-4 p-2 bg-gray-50 rounded border border-gray-200">
+                        <p class="text-sm"><strong>السيد/ة العميل:</strong> <span class="font-bold text-blue-900">{{ getCustomerName(activeInvoice?.customer_id) }}</span></p>
+                    </div>
+                    <table class="w-full text-right border-collapse mb-4 text-xs">
+                        <thead>
+                            <tr class="bg-blue-900 text-white"><th class="p-1 border border-blue-900">م</th><th class="p-1 border border-blue-900">البيان (القطعة)</th><th class="p-1 border border-blue-900">نوع السيارة</th><th class="p-1 border border-blue-900">الكمية</th><th class="p-1 border border-blue-900">السعر</th><th class="p-1 border border-blue-900">الإجمالي</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="(line, index) in activeInvoice?.items" :key="index" class="border-b border-gray-300">
+                                <td class="p-1 border-l border-r border-gray-300 text-center">{{ index + 1 }}</td>
+                                <td class="p-1 border-l border-gray-300 font-bold">{{ getItemName(line.item_id) }}</td>
+                                <td class="p-1 border-l border-gray-300 text-blue-800">{{ getItemCarModel(line.item_id) }}</td>
+                                <td class="p-1 border-l border-gray-300 text-center font-bold">{{ line.quantity }}</td>
+                                <td class="p-1 border-l border-gray-300 text-center">{{ line.price }}</td>
+                                <td class="p-1 border-r border-gray-300 text-center font-bold">{{ line.quantity * line.price }}</td>
+                            </tr>
+                        </tbody>
+                        <tfoot>
+                            <tr class="bg-gray-50" v-if="activeInvoice?.discount > 0">
+                                <th colspan="5" class="p-2 border border-gray-300 text-left font-bold text-sm text-gray-700">الإجمالي قبل الخصم:</th>
+                                <th class="p-2 border border-gray-300 font-bold text-base text-gray-700 text-center">{{ activeInvoice?.subtotal?.toLocaleString() }} ج.م</th>
+                            </tr>
+                            <tr class="bg-red-50" v-if="activeInvoice?.discount > 0">
+                                <th colspan="5" class="p-2 border border-gray-300 text-left font-bold text-sm text-red-600">نسبة الخصم الممنوحة:</th>
+                                <th class="p-2 border border-gray-300 font-bold text-base text-red-600 text-center">{{ activeInvoice?.discount }}%</th>
+                            </tr>
+                            <tr class="bg-gray-100">
+                                <th colspan="5" class="p-2 border border-gray-300 text-left font-bold text-sm text-gray-800">الصافي الكلي المطلوب:</th>
+                                <th class="p-2 border border-gray-300 font-extrabold text-base text-blue-900 text-center">{{ activeInvoice?.total?.toLocaleString() }} ج.م</th>
+                            </tr>
+                            <tr class="bg-green-50" v-if="activeInvoice?.paid > 0">
+                                <th colspan="5" class="p-2 border border-gray-300 text-left font-bold text-sm text-green-700">?? ??? ?????/???? ({{ activeInvoice?.payment_method }}):</th>
+                                <th class="p-2 border border-gray-300 font-bold text-base text-green-700 text-center">{{ activeInvoice?.paid?.toLocaleString() }} ?.?</th>
+                            </tr>
+                            <tr class="bg-red-50" v-if="(activeInvoice?.total - (activeInvoice?.paid || 0)) > 0">
+                                <th colspan="5" class="p-2 border border-gray-300 text-left font-bold text-sm text-red-700">??????? ??? ??? ??????:</th>
+                                <th class="p-2 border border-gray-300 font-bold text-base text-red-700 text-center">{{ (activeInvoice?.total - (activeInvoice?.paid || 0)).toLocaleString() }} ?.?</th>
+                            </tr>
+                        </tfoot>
+                    </table>
+                    <div class="mt-4 pt-2 border-t border-gray-200 text-center">
+                        <p class="text-xs text-blue-900 font-bold">شكراً لثقتكم وتعاملكم مع شركة المحبة</p>
+                    </div>
+                </div>
+            </div>
+
+            <div v-if="currentTab === 'returns'" class="space-y-6 no-print">
+                <div class="flex justify-between items-center bg-white p-4 rounded-lg shadow-md">
+                    <h2 class="text-2xl font-bold text-gray-800">مرتجعات العملاء</h2>
+                    <button @click="currentTab = 'new_return'" class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700 shadow"><i class="fas fa-undo mr-1"></i> إضافة مرتجع جديد</button>
+                </div>
+                <div class="bg-white p-4 rounded-lg shadow-md">
+                    <table class="w-full text-right border-collapse">
+                        <thead><tr class="bg-gray-100"><th class="p-3 border-b">رقم المرتجع</th><th class="p-3 border-b">التاريخ</th><th class="p-3 border-b">العميل</th><th class="p-3 border-b">قيمة المرتجع</th></tr></thead>
+                        <tbody>
+                            <tr v-for="ret in returns" :key="ret.id" class="hover:bg-gray-50">
+                                <td class="p-3 border-b font-bold">#{{ ret.id }}</td>
+                                <td class="p-3 border-b">{{ new Date(ret.date).toLocaleDateString('ar-EG') }}</td>
+                                <td class="p-3 border-b">{{ getCustomerName(ret.customer_id) }}</td>
+                                <td class="p-3 border-b font-bold text-red-600 text-lg">{{ ret.total.toLocaleString() }} ج.م</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div v-if="currentTab === 'new_return'" class="space-y-6 no-print">
+                <div class="bg-white p-6 rounded-lg shadow-md border-t-4 border-red-500">
+                    <h2 class="text-2xl font-bold mb-4 border-b pb-2 text-red-600"><i class="fas fa-undo"></i> إنشاء فاتورة مرتجع</h2>
+                    <div class="mb-4">
+                        <label class="block text-gray-700 font-bold mb-2">اختر العميل المُرْتَجِع:</label>
+                        <select v-model="newReturn.customer_id" class="w-full p-3 border rounded text-lg focus:outline-none focus:ring-2 focus:ring-red-500">
+                            <option value="">-- اضغط لاختيار العميل --</option>
+                            <option v-for="cust in customers" :value="cust.id">{{ cust.name }}</option>
+                        </select>
+                    </div>
+                    <div class="mb-4 border p-4 rounded bg-red-50 relative">
+                        <h3 class="font-bold mb-2 text-red-800">إضافة قطعة للمرتجع (اكتب الصنف أو نوع العربية هنا واضغط عليه)</h3>
+                        <div class="flex flex-col md:flex-row gap-2 relative">
+                            <div class="flex-grow relative">
+                                <input type="text" v-model="returnSearchQuery" @focus="showReturnDropdown = true" @blur="setTimeout(() => showReturnDropdown = false, 200)" placeholder="اكتب للبحث (مثال: اكصدام، تيجو)... واضغط على الصنف مباشرة" class="w-full p-3 border rounded font-bold text-lg focus:outline-none focus:ring-2 focus:ring-red-500">
+                                
+                                <div v-if="showReturnDropdown && returnSearchQuery" class="absolute z-50 w-full bg-white border border-gray-300 rounded-b shadow-2xl max-h-64 overflow-y-auto top-full left-0 mt-1">
+                                    <div v-for="item in filteredReturnItems" :key="item.id" @mousedown.prevent="addSpecificItemToReturn(item)" class="p-3 border-b hover:bg-red-100 cursor-pointer flex justify-between items-center transition-colors">
+                                        <div>
+                                            <span class="font-bold text-lg text-gray-800">{{ item.name }}</span>
+                                            <span class="text-sm font-bold text-red-600 ml-2">[{{ item.car_model || 'عام' }}]</span>
+                                        </div>
+                                        <div class="text-left">
+                                            <div class="font-extrabold text-red-700">{{ item.sell_price }} ج.م</div>
+                                        </div>
+                                    </div>
+                                    <div v-if="filteredReturnItems.length === 0" class="p-4 font-bold text-gray-500 text-center">لا يوجد أصناف مطابقة لهذا البحث</div>
+                                </div>
+                            </div>
+                            <input type="number" v-model.number="selectedItemReturnQty" min="1" placeholder="الكمية" class="w-24 p-3 border rounded font-bold text-center shadow-sm">
+                        </div>
+                    </div>
+                    <table class="w-full text-right border-collapse mb-4 bg-white shadow-sm rounded overflow-hidden">
+                        <thead><tr class="bg-gray-800 text-white"><th class="p-3">القطعة</th><th class="p-3">نوع العربية</th><th class="p-3">الكمية المسترجعة</th><th class="p-3">قيمة الوحدة للمرتجع</th><th class="p-3">إجمالي المخصوم</th><th class="p-3"></th></tr></thead>
+                        <tbody>
+                            <tr v-for="(line, index) in newReturn.items" :key="index" class="border-b">
+                                <td class="p-3 font-bold">{{ getItemName(line.item_id) }}</td>
+                                <td class="p-3 text-blue-600">{{ getItemCarModel(line.item_id) }}</td>
+                                <td class="p-3 font-bold">{{ line.quantity }}</td>
+                                <td class="p-3"><input type="number" v-model.number="line.price" class="w-24 p-1 border rounded text-center"></td>
+                                <td class="p-3 text-red-600 font-bold text-lg">{{ line.quantity * line.price }}</td>
+                                <td class="p-3 text-red-500 cursor-pointer text-center" @click="newReturn.items.splice(index, 1)"><i class="fas fa-trash fa-lg"></i></td>
+                            </tr>
+                        </tbody>
+                        <tfoot>
+                            <tr class="bg-gray-100">
+                                <th colspan="4" class="p-3 text-left text-xl">إجمالي المرتجع (سيُخصم من العميل):</th>
+                                <th class="p-3 font-extrabold text-2xl text-red-600">{{ newReturnTotal.toLocaleString() }} ج.م</th><th></th>
+                            </tr>
+                        </tfoot>
+                    </table>
+                    <div class="flex justify-end gap-3 mt-6">
+                        <button @click="currentTab = 'returns'" class="px-6 py-3 bg-gray-300 text-gray-800 rounded font-bold hover:bg-gray-400">إلغاء</button>
+                        <button @click="saveReturn" class="px-6 py-3 bg-red-600 text-white rounded font-bold text-lg hover:bg-red-700 shadow-lg"><i class="fas fa-check-circle"></i> حفظ المرتجع وتأكيد الخصم</button>
+                    </div>
+                </div>
+            </div>
+            <div v-if="currentTab === 'cash_flow'" class="space-y-6">
+                <div class="flex justify-between items-center bg-white p-4 rounded-lg shadow-md">
+                    <h2 class="text-2xl font-bold text-gray-800"><i class="fas fa-wallet text-indigo-600"></i> حركة الخزينة والتقارير (Cash Flow)</h2>
+                    <div class="flex items-center gap-2">
+                        <label class="font-bold text-gray-700">تصفية بالشهر:</label>
+                        <input type="month" v-model="cashFlowMonthFilter" class="p-2 border rounded font-bold text-lg focus:ring-2 focus:ring-indigo-500">
+                        <button @click="cashFlowMonthFilter = ''" class="bg-gray-200 px-3 py-2 rounded font-bold hover:bg-gray-300">الكل</button>
+                    </div>
+                </div>
+                <div class="bg-white p-4 rounded-lg shadow-md">
+                    <table class="w-full text-right border-collapse">
+                        <thead><tr class="bg-gray-800 text-white"><th class="p-3">التاريخ</th><th class="p-3">نوع الحركة</th><th class="p-3">البيان</th><th class="p-3">المبلغ</th><th class="p-3">دخول / خروج</th></tr></thead>
+                        <tbody>
+                            <tr v-for="(tx, index) in filteredCashFlow" :key="index" class="border-b hover:bg-gray-50">
+                                <td class="p-3">{{ new Date(tx.date).toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) }}</td>
+                                <td class="p-3 font-bold" :class="tx.is_cash ? 'text-green-600' : 'text-blue-600'">{{ tx.type }} <span v-if="tx.ref !== '-'" class="text-xs text-gray-500 ml-1">({{ tx.ref }})</span></td>
+                                <td class="p-3">{{ tx.details }}</td>
+                                <td class="p-3 font-extrabold text-lg">{{ tx.amount.toLocaleString() }} ج.م</td>
+                                <td class="p-3">
+                                    <span v-if="tx.is_in" class="bg-green-100 text-green-800 px-3 py-1 rounded-full font-bold text-sm"><i class="fas fa-arrow-down"></i> دخول رصيد/مبيعات</span>
+                                    <span v-else class="bg-red-100 text-red-800 px-3 py-1 rounded-full font-bold text-sm"><i class="fas fa-arrow-up"></i> خروج/مرتجع</span>
+                                </td>
+                            </tr>
+                            <tr v-if="filteredCashFlow.length === 0"><td colspan="5" class="p-6 text-center text-gray-500 font-bold">لا توجد حركات مالية في هذه الفترة.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div v-if="currentTab === 'customer_statement'" class="space-y-4 max-w-4xl mx-auto">
+                <div class="no-print flex justify-between bg-white p-4 rounded shadow">
+                    <button @click="currentTab = 'customers'" class="bg-gray-500 text-white px-6 py-2 rounded font-bold hover:bg-gray-600 shadow"><i class="fas fa-arrow-right"></i> رجوع للعملاء</button>
+                    <div class="flex gap-2">
+                        <button @click="window.print()" class="bg-indigo-600 text-white px-6 py-2 rounded font-bold hover:bg-indigo-700 shadow"><i class="fas fa-print"></i> طباعة كشف الحساب</button>
+                        <button @click="downloadStatementPDF" class="bg-red-600 text-white px-6 py-2 rounded font-bold hover:bg-red-700 shadow"><i class="fas fa-file-pdf"></i> PDF</button>
+                    </div>
+                </div>
+                
+                <div id="statement-content" class="bg-white p-6 rounded shadow-lg border border-gray-200">
+                    <div class="text-center border-b-2 border-indigo-900 pb-4 mb-4">
+                        <h1 class="text-2xl font-extrabold text-indigo-900 mb-2">كشف حساب عميل</h1>
+                        <h2 class="text-xl font-bold text-gray-800">العميل: {{ activeCustomerStatement?.name }}</h2>
+                        <p class="text-gray-500 mt-2">تاريخ إصدار الكشف: {{ new Date().toLocaleDateString('ar-EG') }}</p>
+                    </div>
+                    
+                    <table class="w-full text-right border-collapse text-sm">
+                        <thead>
+                            <tr class="bg-indigo-900 text-white">
+                                <th class="p-2 border border-indigo-900">التاريخ</th>
+                                <th class="p-2 border border-indigo-900">البيان</th>
+                                <th class="p-2 border border-indigo-900">رقم المرجع</th>
+                                <th class="p-2 border border-indigo-900">مدين (عليه)</th>
+                                <th class="p-2 border border-indigo-900">دائن (له)</th>
+                                <th class="p-2 border border-indigo-900">الرصيد التراكمي</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="(tx, i) in customerTransactions" :key="i" class="border-b border-gray-300">
+                                <td class="p-2 border-l border-r">{{ new Date(tx.date).toLocaleDateString('ar-EG') }}</td>
+                                <td class="p-2 border-l font-bold">{{ tx.type }} - <span class="text-gray-600 font-normal">{{ tx.details }}</span></td>
+                                <td class="p-2 border-l text-center">{{ tx.ref }}</td>
+                                <td class="p-2 border-l text-center text-red-600 font-bold">{{ tx.debit > 0 ? tx.debit.toLocaleString() : '-' }}</td>
+                                <td class="p-2 border-l text-center text-green-600 font-bold">{{ tx.credit > 0 ? tx.credit.toLocaleString() : '-' }}</td>
+                                <td class="p-2 border-l text-center font-extrabold" :class="tx.balance > 0 ? 'text-red-700' : 'text-green-700'" dir="ltr">{{ tx.balance.toLocaleString() }}</td>
+                            </tr>
+                        </tbody>
+                        <tfoot>
+                            <tr class="bg-gray-100">
+                                <th colspan="5" class="p-3 border text-left font-bold text-lg">الرصيد النهائي المستحق على العميل:</th>
+                                <th class="p-3 border font-extrabold text-xl text-center" :class="activeCustomerStatement?.balance > 0 ? 'text-red-700' : 'text-green-700'" dir="ltr">{{ activeCustomerStatement?.balance.toLocaleString() }} ج.م</th>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+            <div v-if="currentTab === 'inventory_report'" class="space-y-4 max-w-5xl mx-auto">
+                <div class="no-print flex justify-between bg-white p-4 rounded shadow">
+                    <button @click="currentTab = 'inventory'" class="bg-gray-500 text-white px-6 py-2 rounded font-bold hover:bg-gray-600 shadow"><i class="fas fa-arrow-right"></i> رجوع للمخزن</button>
+                    <div class="flex gap-2">
+                        <button @click="window.print()" class="bg-indigo-600 text-white px-6 py-2 rounded font-bold hover:bg-indigo-700 shadow"><i class="fas fa-print"></i> طباعة التقرير</button>
+                        <button @click="downloadInventoryReportPDF" class="bg-red-600 text-white px-6 py-2 rounded font-bold hover:bg-red-700 shadow"><i class="fas fa-file-pdf"></i> تحميل PDF</button>
+                    </div>
+                </div>
+                
+                <div id="inventory-report-content" class="bg-white p-6 rounded shadow-lg border border-gray-200">
+                    <div class="text-center border-b-2 border-blue-900 pb-4 mb-4">
+                        <h1 class="text-2xl font-extrabold text-blue-900 mb-2">تقرير جرد المخزن (الأرصدة الحالية)</h1>
+                        <p class="text-gray-500 font-bold">تاريخ الجرد: {{ new Date().toLocaleDateString('ar-EG') }}</p>
+                    </div>
+                    
+                    <table class="w-full text-right border-collapse text-sm">
+                        <thead>
+                            <tr class="bg-blue-900 text-white">
+                                <th class="p-2 border border-blue-900">م</th>
+                                <th class="p-2 border border-blue-900">البيان (اسم القطعة)</th>
+                                <th class="p-2 border border-blue-900">نوع السيارة</th>
+                                <th class="p-2 border border-blue-900 text-center">الكمية المتبقية</th>
+                                <th class="p-2 border border-blue-900 text-center">سعر البيع</th>
+                                <th class="p-2 border border-blue-900 text-center">الإجمالي</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="(item, i) in inventory" :key="item.id" class="border-b border-gray-300">
+                                <td class="p-2 border-l border-r text-center">{{ i + 1 }}</td>
+                                <td class="p-2 border-l font-bold">{{ item.name }}</td>
+                                <td class="p-2 border-l text-blue-800">{{ item.car_model }}</td>
+                                <td class="p-2 border-l text-center font-bold" :class="item.quantity <= 2 ? 'text-red-600' : 'text-green-600'">{{ item.quantity }}</td>
+                                <td class="p-2 border-l text-center">{{ item.sell_price }}</td>
+                                <td class="p-2 border-l text-center font-bold">{{ item.quantity * item.sell_price }}</td>
+                            </tr>
+                        </tbody>
+                        <tfoot>
+                            <tr class="bg-gray-100">
+                                <th colspan="3" class="p-3 border text-left font-bold text-lg">إجمالي الأرصدة المتاحة:</th>
+                                <th class="p-3 border font-extrabold text-xl text-center text-blue-900">{{ inventory.reduce((s, i) => s + i.quantity, 0) }} قطعة</th>
+                                <th class="p-3 border font-extrabold text-xl text-center">القيمة:</th>
+                                <th class="p-3 border font-extrabold text-xl text-center text-green-700">{{ totalSellValue.toLocaleString() }} ج.م</th>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+            <div v-if="currentTab === 'price_list_report'" class="space-y-4 max-w-4xl mx-auto">
+                <div class="no-print flex justify-between bg-white p-4 rounded shadow">
+                    <button @click="currentTab = 'inventory'" class="bg-gray-500 text-white px-6 py-2 rounded font-bold hover:bg-gray-600 shadow"><i class="fas fa-arrow-right"></i> رجوع للمخزن</button>
+                    <div class="flex gap-2">
+                        <button @click="window.print()" class="bg-indigo-600 text-white px-6 py-2 rounded font-bold hover:bg-indigo-700 shadow"><i class="fas fa-print"></i> طباعة كشف الأسعار</button>
+                        <button @click="downloadPriceListPDF" class="bg-red-600 text-white px-6 py-2 rounded font-bold hover:bg-red-700 shadow"><i class="fas fa-file-pdf"></i> تحميل PDF</button>
+                    </div>
+                </div>
+                
+                <div id="price-list-content" class="bg-white p-6 rounded shadow-lg border border-gray-200">
+                    <div class="text-center border-b-2 border-teal-900 pb-4 mb-4">
+                        <h1 class="text-3xl font-extrabold text-teal-900 mb-2">كشف أسعار الأصناف</h1>
+                        <p class="text-gray-600 font-bold text-lg">شركة المحبة لقطع غيار السيارات</p>
+                        <p class="text-gray-500 mt-2">تاريخ الإصدار: {{ new Date().toLocaleDateString('ar-EG') }}</p>
+                    </div>
+                    
+                    <table class="w-full text-right border-collapse text-base">
+                        <thead>
+                            <tr class="bg-teal-900 text-white">
+                                <th class="p-3 border border-teal-900 w-16 text-center">م</th>
+                                <th class="p-3 border border-teal-900">البيان (اسم القطعة)</th>
+                                <th class="p-3 border border-teal-900">نوع السيارة</th>
+                                <th class="p-3 border border-teal-900 text-center">سعر البيع (ج.م)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="(item, i) in availableItems" :key="item.id" class="border-b border-gray-300 hover:bg-gray-50">
+                                <td class="p-3 border-l border-r text-center font-bold text-gray-500">{{ i + 1 }}</td>
+                                <td class="p-3 border-l font-bold text-lg">{{ item.name }}</td>
+                                <td class="p-3 border-l font-bold text-teal-800">{{ item.car_model || '---' }}</td>
+                                <td class="p-3 border-l text-center font-extrabold text-xl text-blue-900">{{ item.sell_price.toLocaleString() }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+
+        <div v-if="showAddItemModal" class="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center no-print z-50">
+            <div class="bg-white p-6 rounded-lg w-full max-w-md shadow-2xl transform transition-all">
+                <h3 class="text-2xl font-bold mb-6 border-b pb-2 text-blue-800">إضافة صنف جديد</h3>
+                <div class="space-y-4">
+                    <div><label class="block text-sm font-bold text-gray-700">اسم القطعة</label><input type="text" v-model="newItem.name" class="w-full p-3 border rounded focus:ring-2 focus:ring-blue-500 outline-none"></div>
+                    <div><label class="block text-sm font-bold text-gray-700">نوع السيارة</label><input type="text" v-model="newItem.car_model" class="w-full p-3 border rounded focus:ring-2 focus:ring-blue-500 outline-none"></div>
+                    <div class="flex gap-4">
+                        <div class="w-1/2"><label class="block text-sm font-bold text-gray-700">سعر التكلفة</label><input type="number" v-model.number="newItem.cost_price" class="w-full p-3 border rounded focus:ring-2 focus:ring-blue-500 outline-none"></div>
+                        <div class="w-1/2"><label class="block text-sm font-bold text-gray-700">سعر البيع</label><input type="number" v-model.number="newItem.sell_price" class="w-full p-3 border rounded focus:ring-2 focus:ring-blue-500 outline-none"></div>
+                    </div>
+                    <div><label class="block text-sm font-bold text-gray-700">الكمية المتاحة</label><input type="number" v-model.number="newItem.quantity" class="w-full p-3 border rounded focus:ring-2 focus:ring-blue-500 outline-none"></div>
+                </div>
+                <div class="flex justify-end gap-3 mt-6">
+                    <button @click="showAddItemModal = false" class="px-6 py-2 bg-gray-300 text-gray-800 rounded font-bold hover:bg-gray-400">إلغاء</button>
+                    <button @click="saveNewItem" class="px-6 py-2 bg-blue-600 text-white rounded font-bold hover:bg-blue-700 shadow"><i class="fas fa-save"></i> حفظ الصنف</button>
+                </div>
+            </div>
+        </div>
+
+        <div v-if="showEditItemModal" class="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center no-print z-50">
+            <div class="bg-white p-6 rounded-lg w-full max-w-md shadow-2xl transform transition-all">
+                <h3 class="text-2xl font-bold mb-6 border-b pb-2 text-blue-800">تعديل بيانات الصنف</h3>
+                <div class="space-y-4">
+                    <div><label class="block text-sm font-bold text-gray-700">اسم القطعة</label><input type="text" v-model="editItemData.name" class="w-full p-3 border rounded focus:ring-2 focus:ring-blue-500 outline-none"></div>
+                    <div><label class="block text-sm font-bold text-gray-700">نوع السيارة</label><input type="text" v-model="editItemData.car_model" class="w-full p-3 border rounded focus:ring-2 focus:ring-blue-500 outline-none"></div>
+                    <div class="flex gap-4">
+                        <div class="w-1/2"><label class="block text-sm font-bold text-gray-700">سعر التكلفة</label><input type="number" v-model.number="editItemData.cost_price" class="w-full p-3 border rounded focus:ring-2 focus:ring-blue-500 outline-none"></div>
+                        <div class="w-1/2"><label class="block text-sm font-bold text-gray-700">سعر البيع</label><input type="number" v-model.number="editItemData.sell_price" class="w-full p-3 border rounded focus:ring-2 focus:ring-blue-500 outline-none"></div>
+                    </div>
+                    <div><label class="block text-sm font-bold text-gray-700">الكمية المتاحة (الحالية)</label><input type="number" v-model.number="editItemData.quantity" class="w-full p-3 border rounded focus:ring-2 focus:ring-blue-500 outline-none"></div>
+                </div>
+                <div class="flex justify-end gap-3 mt-6">
+                    <button @click="showEditItemModal = false" class="px-6 py-2 bg-gray-300 text-gray-800 rounded font-bold hover:bg-gray-400">إلغاء</button>
+                    <button @click="saveEditedItem" class="px-6 py-2 bg-blue-600 text-white rounded font-bold hover:bg-blue-700 shadow"><i class="fas fa-check"></i> حفظ التعديلات</button>
+                </div>
+            </div>
+        </div>
+
+        <div v-if="showAddCustomerModal" class="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center no-print z-50">
+            <div class="bg-white p-6 rounded-lg w-full max-w-sm shadow-2xl">
+                <h3 class="text-2xl font-bold mb-4 border-b pb-2 text-blue-800">إضافة عميل جديد</h3>
+                <label class="block text-sm font-bold text-gray-700 mb-1">اسم العميل بالكامل</label>
+                <input type="text" v-model="newCustomer.name" class="w-full p-3 border rounded mb-6 focus:ring-2 focus:ring-blue-500 outline-none">
+                <div class="flex justify-end gap-3">
+                    <button @click="showAddCustomerModal = false" class="px-4 py-2 bg-gray-300 text-gray-800 rounded font-bold hover:bg-gray-400">إلغاء</button>
+                    <button @click="saveNewCustomer" class="px-4 py-2 bg-blue-600 text-white rounded font-bold hover:bg-blue-700 shadow"><i class="fas fa-user-plus"></i> حفظ العميل</button>
+                </div>
+            </div>
+        </div>
+
+        <div v-if="showPaymentModal" class="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center no-print z-50">
+            <div class="bg-white p-6 rounded-lg w-full max-w-sm shadow-2xl">
+                <h3 class="text-2xl font-bold mb-4 border-b pb-2 text-green-700"><i class="fas fa-money-bill-wave"></i> تسديد دفعة نقدية</h3>
+                <p class="mb-2 font-bold text-gray-700">العميل: <span class="text-blue-700">{{ activeCustomerForPayment?.name }}</span></p>
+                <p class="mb-6 text-red-600 font-bold bg-red-50 p-2 rounded">الرصيد الحالي المستحق: {{ activeCustomerForPayment?.balance.toLocaleString() }} ج.م</p>
+                
+                <label class="block text-sm font-bold text-gray-700 mb-1">المبلغ الذي قام بدفعه:</label>
+                <input type="number" v-model.number="paymentAmount" class="w-full p-4 border-2 border-green-300 rounded mb-4 text-xl font-bold text-center focus:outline-none focus:border-green-600">
+                
+                <label class="block text-sm font-bold text-gray-700 mb-1">طريقة السداد:</label>
+                <select v-model="paymentMethod" class="w-full p-3 border rounded mb-6 text-lg">
+                    <option value="كاش">كاش (نقدي)</option>
+                    <option value="فيزا">فيزا</option>
+                    <option value="انستا باي">انستا باي</option>
+                    <option value="فودافون كاش">فودافون كاش</option>
+                </select>
+
+                <div class="flex justify-end gap-3">
+                    <button @click="showPaymentModal = false" class="px-4 py-2 bg-gray-300 text-gray-800 rounded font-bold hover:bg-gray-400">إلغاء</button>
+                    <button @click="savePayment" class="px-4 py-2 bg-green-600 text-white rounded font-bold hover:bg-green-700 shadow"><i class="fas fa-check"></i> تأكيد السداد</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- ربط ملفات الجافاسكريبت الخارجية -->
+    <script src="js/data.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
+
+
+
+
+
